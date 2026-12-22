@@ -6,15 +6,18 @@ interface RevenueData {
     total_revenue: string; // already rounded to cents by the backend
     currency: string;
     reservations_count: number;
+    change_percent: number | null; // against the previous month, null if it had no revenue
 }
 
 interface RevenueSummaryProps {
     propertyId?: string;
+    month: number;
+    year: number;
     debugTenant?: string; 
     showRaw?: boolean;
 }
 
-export const RevenueSummary: React.FC<RevenueSummaryProps> = ({ propertyId = 'prop-001', debugTenant, showRaw }) => {
+export const RevenueSummary: React.FC<RevenueSummaryProps> = ({ propertyId = 'prop-001', month, year, debugTenant, showRaw }) => {
     const [data, setData] = useState<RevenueData | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
@@ -22,27 +25,30 @@ export const RevenueSummary: React.FC<RevenueSummaryProps> = ({ propertyId = 'pr
     const activeTenant = debugTenant || 'candidate';
 
     useEffect(() => {
+        // Ignore a slow answer for a property or month that is no longer selected
+        let stale = false;
         const fetchRevenue = async () => {
             setLoading(true);
             setError('');
             try {
                 // Use SecureAPI to handle authentication automatically
                 // We pass the simulatedTenant option which SecureAPI will attach as a header
-                const response = await SecureAPI.getDashboardSummary(propertyId, {
+                const response = await SecureAPI.getDashboardSummary(propertyId, month, year, {
                     simulatedTenant: activeTenant,
                     timestamp: Date.now()
                 });
-                setData(response);
+                if (!stale) setData(response);
             } catch (err) {
-                setError('Failed to load revenue data');
+                if (!stale) setError('Failed to load revenue data');
                 console.error(err);
             } finally {
-                setLoading(false);
+                if (!stale) setLoading(false);
             }
         };
 
         fetchRevenue();
-    }, [propertyId, activeTenant]);
+        return () => { stale = true; };
+    }, [propertyId, month, year, activeTenant]);
 
     if (loading) {
         return (
@@ -79,13 +85,16 @@ export const RevenueSummary: React.FC<RevenueSummaryProps> = ({ propertyId = 'pr
                             <span className="text-3xl font-bold text-gray-900 tracking-tight">
                                 {data.currency} {Number(data.total_revenue).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </span>
-                            {/* Fake trend indicator for premium feel */}
-                            <span className="inline-flex items-baseline px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 md:mt-2 lg:mt-0">
-                                <svg className="-ml-1 mr-0.5 h-3 w-3 flex-shrink-0 self-center text-green-500" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
-                                    <path fillRule="evenodd" d="M5.293 9.707a1 1 0 010-1.414l4-4a1 1 0 011.414 0l4 4a1 1 0 01-1.414 1.414L11 7.414V15a1 1 0 11-2 0V7.414L6.707 9.707a1 1 0 01-1.414 0z" clipRule="evenodd" />
-                                </svg>
-                                12%
-                            </span>
+                            {data.change_percent !== null && (
+                                <span className={`inline-flex items-baseline px-2.5 py-0.5 rounded-full text-xs font-medium md:mt-2 lg:mt-0 ${data.change_percent > 0 ? 'bg-green-100 text-green-800' : data.change_percent < 0 ? 'bg-red-100 text-red-800' : 'bg-gray-100 text-gray-800'}`}>
+                                    {data.change_percent !== 0 && (
+                                        <svg className={`-ml-1 mr-0.5 h-3 w-3 flex-shrink-0 self-center ${data.change_percent < 0 ? 'rotate-180' : ''}`} fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
+                                            <path fillRule="evenodd" d="M5.293 9.707a1 1 0 010-1.414l4-4a1 1 0 011.414 0l4 4a1 1 0 01-1.414 1.414L11 7.414V15a1 1 0 11-2 0V7.414L6.707 9.707a1 1 0 01-1.414 0z" clipRule="evenodd" />
+                                        </svg>
+                                    )}
+                                    {data.change_percent}% vs previous month
+                                </span>
+                            )}
                         </div>
                     </div>
                 </div>
