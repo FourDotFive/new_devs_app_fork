@@ -162,8 +162,9 @@ class LocalAuthClient {
           this.saveSession(null);
         }
       } catch (error) {
+        // Network error or page reload, not a rejected token: keep the user logged in
         console.warn('[LocalAuth] Session validation failed:', error);
-        this.saveSession(null);
+        return { data: { session: this.session } };
       }
     }
 

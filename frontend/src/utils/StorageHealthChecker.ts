@@ -167,7 +167,8 @@ export class StorageHealthChecker {
       
       try {
         const value = localStorage.getItem(key);
-        if (!value) continue;
+        // Plain strings such as app_storage_version are valid, only objects and arrays must be JSON
+        if (!value || !/^[{[]/.test(value)) continue;
         
         // Try to parse as JSON
         const parsed = JSON.parse(value);
